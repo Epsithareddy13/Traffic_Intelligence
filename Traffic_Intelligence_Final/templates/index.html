@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Vehicle Traffic Management System | Command Control Dashboard</title>
+    <!-- Modern Font and Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="dark-control-room">
+    <!-- Top Navigation Bar -->
+    <header class="top-nav">
+        <div class="nav-brand">
+            <div class="brand-logo"><i class="fa-solid fa-traffic-light"></i></div>
+            <div class="brand-text">
+                <h1>AI VEHICLE TRAFFIC MANAGEMENT SYSTEM</h1>
+                <p class="subtitle">Computer Vision &bull; YOLOv8 Detection &bull; Adaptive Signal Control</p>
+            </div>
+        </div>
+
+        <div class="nav-status-group">
+            <div class="system-status-pill">
+                <span class="status-dot pulsing"></span>
+                <span id="system-status-text">SYSTEM ONLINE</span>
+            </div>
+            <div class="clock-display" id="live-clock">00:00:00</div>
+            <button class="btn btn-outline" id="btn-open-settings" title="System Settings">
+                <i class="fa-solid fa-sliders"></i> Settings
+            </button>
+        </div>
+    </header>
+
+    <!-- Emergency Active Alert Banner (Hidden by default, shown when emergency triggered) -->
+    <div class="emergency-banner" id="emergency-banner" style="display: none;">
+        <div class="emergency-icon-flash"><i class="fa-solid fa-truck-medical"></i></div>
+        <div class="emergency-details">
+            <span class="emergency-title">EMERGENCY VEHICLE PREEMPTION ACTIVE</span>
+            <span id="emergency-banner-text">Ambulance detected on NORTH Approach - Immediate Safe Clearance in Progress</span>
+        </div>
+        <div class="emergency-action-badge">PRIORITY 1</div>
+    </div>
+
+    <!-- Main Dashboard Container -->
+    <main class="dashboard-grid">
+
+        <!-- ===================================================================
+             SECTION A: Overview KPI Cards
+             =================================================================== -->
+        <section class="overview-cards-container">
+            <div class="kpi-card">
+                <div class="kpi-icon-wrapper cyan"><i class="fa-solid fa-car-side"></i></div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Vehicles Detected</span>
+                    <span class="kpi-value" id="kpi-total-detected">0</span>
+                    <span class="kpi-subtext" id="kpi-total-crossed">Passed: 0</span>
+                </div>
+            </div>
+
+            <div class="kpi-card">
+                <div class="kpi-icon-wrapper amber"><i class="fa-solid fa-hourglass-half"></i></div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Vehicles Queued</span>
+                    <span class="kpi-value" id="kpi-total-queued">0</span>
+                    <span class="kpi-subtext" id="kpi-queue-density">Waiting across lanes</span>
+                </div>
+            </div>
+
+            <div class="kpi-card">
+                <div class="kpi-icon-wrapper" id="kpi-congestion-icon-wrapper"><i class="fa-solid fa-gauge-high"></i></div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Congestion Index</span>
+                    <span class="kpi-value" id="kpi-congestion-level">Low</span>
+                    <div class="kpi-progress-bar">
+                        <div class="kpi-progress-fill" id="kpi-congestion-fill" style="width: 25%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kpi-card highlight-card">
+                <div class="kpi-icon-wrapper green" id="kpi-signal-icon-wrapper"><i class="fa-solid fa-circle-dot"></i></div>
+                <div class="kpi-info">
+                    <span class="kpi-label">Active Green Approach</span>
+                    <span class="kpi-value text-green" id="kpi-active-approach">NORTH</span>
+                    <span class="kpi-subtext" id="kpi-signal-phase">PHASE: GREEN</span>
+                </div>
+            </div>
+
+            <div class="kpi-card timer-card">
+                <div class="kpi-info">
+                    <span class="kpi-label">Remaining Time</span>
+                    <span class="kpi-value timer-number" id="kpi-countdown">00s</span>
+                    <span class="kpi-subtext" id="kpi-mode-label">Mode: Adaptive Dynamic</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Body 2-Column Grid -->
+        <div class="dashboard-main-row">
+            
+            <!-- Left Column: Live Traffic Monitoring & Video Feed (SECTION B) -->
+            <div class="left-column">
+                <div class="dashboard-panel video-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-video"></i> Live Intersection Video Feed</h2>
+                        <div class="feed-controls-inline">
+                            <span class="badge" id="source-badge">SOURCE: SAMPLE VIDEO</span>
+                            <span class="badge badge-fps">25 FPS</span>
+                        </div>
+                    </div>
+
+                    <div class="video-container">
+                        <img id="traffic-stream" src="/video_feed" alt="Live Traffic Stream" onerror="handleStreamError(this)">
+                        <div class="video-fallback" id="video-fallback" style="display: none;">
+                            <i class="fa-solid fa-triangle-exclamation fa-3x"></i>
+                            <p>Video feed unavailable or loading...</p>
+                            <button class="btn btn-primary" onclick="retryStream()">Reconnect Stream</button>
+                        </div>
+                        <div class="overlay-legend">
+                            <span class="legend-item"><span class="legend-color cyan"></span> Car</span>
+                            <span class="legend-item"><span class="legend-color yellow"></span> Motorcycle</span>
+                            <span class="legend-item"><span class="legend-color purple"></span> Bus</span>
+                            <span class="legend-item"><span class="legend-color orange"></span> Truck</span>
+                            <span class="legend-item"><span class="legend-color red"></span> Emergency</span>
+                        </div>
+                    </div>
+
+                    <!-- Video Controls Bar -->
+                    <div class="video-toolbar">
+                        <div class="toolbar-group">
+                            <button class="btn btn-action" id="btn-play" title="Start Processing"><i class="fa-solid fa-play"></i> Start</button>
+                            <button class="btn btn-action" id="btn-pause" title="Pause"><i class="fa-solid fa-pause"></i> Pause</button>
+                            <button class="btn btn-action" id="btn-reset" title="Reset Counters"><i class="fa-solid fa-rotate-right"></i> Reset</button>
+                        </div>
+
+                        <div class="toolbar-group">
+                            <label for="source-select" class="toolbar-label">Source:</label>
+                            <select id="source-select" class="select-dropdown">
+                                <option value="sample">Sample Video (4-Way Demo)</option>
+                                <option value="synthetic">Live Procedural Simulator</option>
+                                <option value="webcam">Live Webcam</option>
+                                <option value="upload">Uploaded Custom Video</option>
+                            </select>
+                        </div>
+
+                        <div class="toolbar-group">
+                            <input type="file" id="video-file-input" accept="video/*" style="display: none;">
+                            <button class="btn btn-secondary" id="btn-upload-trigger">
+                                <i class="fa-solid fa-upload"></i> Upload Video
+                            </button>
+                            <input type="file" id="image-file-input" accept="image/*" style="display: none;">
+                            <button class="btn btn-secondary" id="btn-upload-image-trigger" style="margin-left: 6px;">
+                                <i class="fa-solid fa-camera"></i> Process Image
+                            </button>
+                        </div>
+
+                        <div class="toolbar-group toggles-group">
+                            <label class="toggle-control">
+                                <input type="checkbox" id="toggle-polygons" checked>
+                                <span class="toggle-slider"></span>
+                                <span class="toggle-text">ROIs</span>
+                            </label>
+                            <label class="toggle-control">
+                                <input type="checkbox" id="toggle-stoplines" checked>
+                                <span class="toggle-slider"></span>
+                                <span class="toggle-text">Stop Lines</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION C: Visual 4-Way Intersection Monitor -->
+                <div class="dashboard-panel intersection-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-arrows-split-up-and-left"></i> 4-Way Intersection Approach Telemetry</h2>
+                        <span class="sub-header-tag">North &bull; East &bull; South &bull; West</span>
+                    </div>
+
+                    <div class="intersection-grid">
+                        <!-- North Card -->
+                        <div class="approach-card" id="card-north">
+                            <div class="approach-header">
+                                <div class="approach-title">
+                                    <i class="fa-solid fa-arrow-down"></i> NORTH APPROACH
+                                </div>
+                                <div class="traffic-light-widget" id="lights-north">
+                                    <span class="light red active"></span>
+                                    <span class="light yellow"></span>
+                                    <span class="light green"></span>
+                                </div>
+                            </div>
+                            <div class="approach-body">
+                                <div class="metric-row"><span>Queue Count:</span> <strong id="north-queue">0</strong></div>
+                                <div class="metric-row"><span>Wait Time:</span> <span id="north-wait">0s</span></div>
+                                <div class="metric-row"><span>Congestion:</span> <span class="badge-cong green" id="north-cong">Low</span></div>
+                                <div class="metric-row"><span>Vehicles Served:</span> <span id="north-crossed">0</span></div>
+                                <div class="metric-row"><span>PCE Load:</span> <span id="north-pce">0.0</span></div>
+                            </div>
+                        </div>
+
+                        <!-- East Card -->
+                        <div class="approach-card" id="card-east">
+                            <div class="approach-header">
+                                <div class="approach-title">
+                                    <i class="fa-solid fa-arrow-left"></i> EAST APPROACH
+                                </div>
+                                <div class="traffic-light-widget" id="lights-east">
+                                    <span class="light red active"></span>
+                                    <span class="light yellow"></span>
+                                    <span class="light green"></span>
+                                </div>
+                            </div>
+                            <div class="approach-body">
+                                <div class="metric-row"><span>Queue Count:</span> <strong id="east-queue">0</strong></div>
+                                <div class="metric-row"><span>Wait Time:</span> <span id="east-wait">0s</span></div>
+                                <div class="metric-row"><span>Congestion:</span> <span class="badge-cong green" id="east-cong">Low</span></div>
+                                <div class="metric-row"><span>Vehicles Served:</span> <span id="east-crossed">0</span></div>
+                                <div class="metric-row"><span>PCE Load:</span> <span id="east-pce">0.0</span></div>
+                            </div>
+                        </div>
+
+                        <!-- South Card -->
+                        <div class="approach-card" id="card-south">
+                            <div class="approach-header">
+                                <div class="approach-title">
+                                    <i class="fa-solid fa-arrow-up"></i> SOUTH APPROACH
+                                </div>
+                                <div class="traffic-light-widget" id="lights-south">
+                                    <span class="light red active"></span>
+                                    <span class="light yellow"></span>
+                                    <span class="light green"></span>
+                                </div>
+                            </div>
+                            <div class="approach-body">
+                                <div class="metric-row"><span>Queue Count:</span> <strong id="south-queue">0</strong></div>
+                                <div class="metric-row"><span>Wait Time:</span> <span id="south-wait">0s</span></div>
+                                <div class="metric-row"><span>Congestion:</span> <span class="badge-cong green" id="south-cong">Low</span></div>
+                                <div class="metric-row"><span>Vehicles Served:</span> <span id="south-crossed">0</span></div>
+                                <div class="metric-row"><span>PCE Load:</span> <span id="south-pce">0.0</span></div>
+                            </div>
+                        </div>
+
+                        <!-- West Card -->
+                        <div class="approach-card" id="card-west">
+                            <div class="approach-header">
+                                <div class="approach-title">
+                                    <i class="fa-solid fa-arrow-right"></i> WEST APPROACH
+                                </div>
+                                <div class="traffic-light-widget" id="lights-west">
+                                    <span class="light red active"></span>
+                                    <span class="light yellow"></span>
+                                    <span class="light green"></span>
+                                </div>
+                            </div>
+                            <div class="approach-body">
+                                <div class="metric-row"><span>Queue Count:</span> <strong id="west-queue">0</strong></div>
+                                <div class="metric-row"><span>Wait Time:</span> <span id="west-wait">0s</span></div>
+                                <div class="metric-row"><span>Congestion:</span> <span class="badge-cong green" id="west-cong">Low</span></div>
+                                <div class="metric-row"><span>Vehicles Served:</span> <span id="west-crossed">0</span></div>
+                                <div class="metric-row"><span>PCE Load:</span> <span id="west-pce">0.0</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Signal Timing, Emergency & Analytics (SECTIONS D, E, F) -->
+            <div class="right-column">
+                
+                <!-- SECTION D: Adaptive Signal Timing Controller Panel -->
+                <div class="dashboard-panel timing-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-microchip"></i> Signal Timing Control Engine</h2>
+                        <div class="mode-switch-wrapper">
+                            <button class="mode-btn active" id="btn-mode-adaptive">Adaptive Mode</button>
+                            <button class="mode-btn" id="btn-mode-fixed">Fixed-Time</button>
+                        </div>
+                    </div>
+
+                    <div class="timing-details-grid">
+                        <div class="timing-countdown-box">
+                            <div class="countdown-circle">
+                                <span class="countdown-val" id="panel-countdown">00</span>
+                                <span class="countdown-unit">SECONDS</span>
+                            </div>
+                            <div class="phase-indicator" id="panel-phase-badge">GREEN PHASE</div>
+                        </div>
+
+                        <div class="timing-metrics-list">
+                            <div class="metric-line">
+                                <span>Active Approach:</span>
+                                <strong class="text-green" id="panel-active-approach">NORTH</strong>
+                            </div>
+                            <div class="metric-line">
+                                <span>Next Approach:</span>
+                                <strong class="text-cyan" id="panel-next-approach">EAST</strong>
+                            </div>
+                            <div class="metric-line">
+                                <span>Allocated Green:</span>
+                                <span id="panel-allocated-time">18.0s</span>
+                            </div>
+                            <div class="metric-line">
+                                <span>Safety Clearances:</span>
+                                <span>Amber: 3s | All-Red: 2s</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Decision Rationale Box -->
+                    <div class="decision-rationale-box">
+                        <div class="rationale-header">
+                            <i class="fa-solid fa-brain"></i> AI Decision Rationale
+                        </div>
+                        <p class="rationale-text" id="ai-rationale-text">
+                            Analyzing queue sizes, wait times, and congestion factors to compute optimal green duration...
+                        </p>
+                    </div>
+                </div>
+
+                <!-- SECTION E: Emergency Priority Preemption Panel -->
+                <div class="dashboard-panel emergency-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-triangle-exclamation"></i> Emergency Vehicle Priority</h2>
+                        <span class="sub-header-tag text-red"><i class="fa-solid fa-shield-halved"></i> Safety-Guaranteed</span>
+                    </div>
+
+                    <div class="emergency-trigger-bar">
+                        <label for="emer-approach-select">Simulate Emergency on:</label>
+                        <select id="emer-approach-select" class="select-dropdown">
+                            <option value="north">North Approach</option>
+                            <option value="south">South Approach</option>
+                            <option value="east">East Approach</option>
+                            <option value="west">West Approach</option>
+                        </select>
+                        <button class="btn btn-danger" id="btn-trigger-emergency">
+                            <i class="fa-solid fa-bell"></i> Trigger Emergency
+                        </button>
+                    </div>
+
+                    <div class="emergency-log-table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Vehicle</th>
+                                    <th>Approach</th>
+                                    <th>Conf</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="emergency-log-body">
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted">No active emergency alerts recorded.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- SECTION F: Real-Time Charts & Analytics -->
+                <div class="dashboard-panel charts-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-chart-pie"></i> Real-Time Traffic Analytics</h2>
+                        <div class="efficiency-badge" id="efficiency-badge">
+                            <i class="fa-solid fa-bolt"></i> 42.5% Delay Reduction vs Fixed
+                        </div>
+                    </div>
+
+                    <div class="charts-grid">
+                        <div class="chart-box">
+                            <span class="chart-title">Queue by Approach</span>
+                            <div class="canvas-wrapper">
+                                <canvas id="chart-approach"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-box">
+                            <span class="chart-title">Vehicle Classes</span>
+                            <div class="canvas-wrapper">
+                                <canvas id="chart-class"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-box">
+                            <span class="chart-title">Congestion Index Over Time</span>
+                            <div class="canvas-wrapper">
+                                <canvas id="chart-trend"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-box">
+                            <span class="chart-title">Fixed vs Adaptive Performance</span>
+                            <div class="canvas-wrapper">
+                                <canvas id="chart-comparison"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- SECTION G: Settings Configuration Modal -->
+    <div class="modal-backdrop" id="settings-modal" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-sliders"></i> Intersection & Algorithm Settings</h3>
+                <button class="modal-close" id="btn-close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="settings-form">
+                    <div class="form-section-title">Signal Timings (Seconds)</div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Min Green Duration:</label>
+                            <input type="number" id="setting-min-green" min="5" max="30" step="1" value="8">
+                        </div>
+                        <div class="form-group">
+                            <label>Max Green Cap:</label>
+                            <input type="number" id="setting-max-green" min="20" max="90" step="1" value="45">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Yellow Clearance:</label>
+                            <input type="number" id="setting-yellow" min="2" max="6" step="0.5" value="3.0">
+                        </div>
+                        <div class="form-group">
+                            <label>All-Red Safety Interval:</label>
+                            <input type="number" id="setting-all-red" min="1" max="5" step="0.5" value="2.0">
+                        </div>
+                    </div>
+
+                    <div class="form-section-title">Priority Algorithm Weights</div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Queue Weight (w_queue):</label>
+                            <input type="number" id="setting-weight-q" min="0.5" max="5.0" step="0.1" value="1.8">
+                        </div>
+                        <div class="form-group">
+                            <label>Wait Time Weight (w_wait):</label>
+                            <input type="number" id="setting-weight-w" min="0.05" max="1.0" step="0.05" value="0.25">
+                        </div>
+                    </div>
+
+                    <div class="form-section-title">Detection & Congestion Thresholds</div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Low Congestion Max Queue:</label>
+                            <input type="number" id="setting-cong-low" min="1" max="5" value="3">
+                        </div>
+                        <div class="form-group">
+                            <label>Med Congestion Max Queue:</label>
+                            <input type="number" id="setting-cong-med" min="4" max="12" value="7">
+                        </div>
+                        <div class="form-group">
+                            <label>YOLO Detection Confidence:</label>
+                            <input type="number" id="setting-confidence" min="0.2" max="0.9" step="0.05" value="0.35">
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="btn-cancel-modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION H: Static Image Analysis Modal -->
+    <div class="modal-backdrop" id="image-modal" style="display: none;">
+        <div class="modal-dialog" style="max-width: 900px; width: 90%;">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-camera"></i> Static Image Vehicle Detection Results</h3>
+                <button class="modal-close" id="btn-close-image-modal">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 80vh; overflow-y: auto;">
+                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    <div style="flex: 1 1 500px; min-width: 300px;">
+                        <img id="image-result-preview" src="" alt="Detection Output" style="width: 100%; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                    </div>
+                    <div style="flex: 1 1 300px;">
+                        <div class="kpi-card" style="margin-bottom: 12px;">
+                            <div class="kpi-info">
+                                <span class="kpi-label">Total Detected Vehicles</span>
+                                <span class="kpi-value" id="image-kpi-total">0</span>
+                            </div>
+                            <div class="kpi-info" style="margin-left: 20px;">
+                                <span class="kpi-label">Congestion Status</span>
+                                <span class="kpi-value" id="image-kpi-congestion" style="color: #06d6a0;">Low</span>
+                            </div>
+                        </div>
+                        <h4 style="color: #48cae4; font-size: 0.95rem; margin-bottom: 8px;">Approach Distribution</h4>
+                        <div id="image-approach-stats" style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; line-height: 1.6; margin-bottom: 15px; color: #cbd5e1;"></div>
+                        <h4 style="color: #48cae4; font-size: 0.95rem; margin-bottom: 8px;">Class Breakdown</h4>
+                        <div id="image-class-stats" style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; line-height: 1.6; color: #cbd5e1;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btn-close-image-modal-footer">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="/static/js/dashboard.js"></script>
+    <script src="/static/js/script.js"></script>
+</body>
+</html>
+
