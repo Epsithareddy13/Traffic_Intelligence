@@ -26,6 +26,11 @@ def process():
     return jsonify({'started':True,'message':'Video analysis started.'}),202
 @app.get('/api/latest')
 def latest(): return jsonify(engine.latest or {})
+@app.get('/media/<path:filename>')
+def media(filename):
+    p=(ROOT/filename).resolve()
+    if ROOT.resolve() not in p.parents or not p.is_file(): return jsonify({'error':'File not found'}),404
+    return send_file(p, as_attachment=False, conditional=True, mimetype='video/mp4' if p.suffix.lower()=='.mp4' else None)
 @app.get('/download/<path:filename>')
 def download(filename):
     p=(ROOT/filename).resolve()
