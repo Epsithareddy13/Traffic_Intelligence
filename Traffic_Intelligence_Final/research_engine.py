@@ -72,8 +72,9 @@ def _transcode_to_h264(video_path: Path) -> None:
             raw_path.unlink(missing_ok=True)
         else:
             os.replace(raw_path, video_path)
-    except FileNotFoundError:
-        os.replace(raw_path, video_path)
+    except OSError:
+        if raw_path.exists():
+            os.replace(raw_path, video_path)
 
 
 class ResearchEngine:
@@ -97,7 +98,7 @@ class ResearchEngine:
                 if p.is_file() and p.suffix.lower() in VIDEO_EXTS:
                     files.append({
                         'name': p.name,
-                        'path': str(p.relative_to(ROOT)),
+                        'path': p.relative_to(ROOT).as_posix(),
                         'size_mb': round(p.stat().st_size / 1048576, 2),
                     })
         return sorted(
