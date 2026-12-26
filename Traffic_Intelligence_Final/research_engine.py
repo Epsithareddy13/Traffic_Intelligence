@@ -91,6 +91,8 @@ class ResearchEngine:
     def videos(self):
         files = []
         for folder in (INPUT_DIR, ROOT):
+            if not folder.exists():
+                continue
             for p in folder.iterdir():
                 if p.is_file() and p.suffix.lower() in VIDEO_EXTS:
                     files.append({
@@ -102,18 +104,40 @@ class ResearchEngine:
             {x['path']: x for x in files}.values(), key=lambda x: x['name'].lower()
         )
 
-    def process(
-        self, relative_path: str, sample_stride: int = 2, conf: float = 0.30
-    ):
+    def resolve_video_path(self, relative_path: str) -> Path:
+        if not isinstance(relative_path, str) or not relative_path.strip():
+            raise ValueError(
+                'Select a valid video inside the project or datasets/input folder.'
+            )
         src = (ROOT / relative_path).resolve()
         if (
             ROOT.resolve() not in src.parents
             or not src.exists()
+            or not src.is_file()
             or src.suffix.lower() not in VIDEO_EXTS
         ):
             raise ValueError(
                 'Select a valid video inside the project or datasets/input folder.'
             )
+        return src
+
+    def _reset_tracker(self) -> None:
+        predictor = getattr(self.model, 'predictor', None)
+        if predictor is None:
+            return
+        for tracker in getattr(predictor, 'trackers', None) or ():
+            if hasattr(tracker, 'reset'):
+                tracker.reset()
+
+    def process(
+        self, relative_path: str, sample_stride: int = 2, conf: float = 0.30
+    ):
+        src = self.resolve_video_path(relative_path)
+        stride = max(1, int(sample_stride))
+        conf_val = float(conf)
+        if not (0.0 < conf_val <= 1.0):
+            raise ValueError('Confidence threshold must be between 0 (exclusive) and 1.')
+        self._reset_tracker()
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         stem = src.stem
@@ -157,13 +181,13 @@ class ResearchEngine:
                 ok, frame = cap.read()
                 if not ok:
                     break
-                if frame_idx % max(1, int(sample_stride)) == 0:
+                if frame_idx % stride == 0:
                     result = self.model.track(
                         frame,
                         persist=True,
                         tracker='bytetrack.yaml',
                         classes=list(class_names),
-                        conf=conf,
+                        conf=conf_val,
                         imgsz=640,
                         verbose=False,
                     )[0]
@@ -308,7 +332,6 @@ def run_signal_experiment(arrivals_per_minute: float):
 
     def simulate(adaptive: bool):
         q = [0.0] * 4
-        waits = [0.0] * 4
         total_wait = 0.0
         total_served = 0.0
         queue_sum = 0.0
@@ -324,9 +347,8 @@ def run_signal_experiment(arrivals_per_minute: float):
                     served = min(q[i], 2.4)
                     q[i] -= served
                     total_served += served
-                waits = [(w + 1 if q[j] > 0 else 0) for j, w in enumerate(waits)]
-                total_wait += sum(1 for x in q if x > 0)
-                queue_sum += sum(q)
+            total_wait += sum(1 for x in q if x > 0)
+            queue_sum += sum(q)
             elapsed += 1
             if elapsed >= green:
                 green_idx = (green_idx + 1) % 4

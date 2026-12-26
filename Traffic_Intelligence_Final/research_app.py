@@ -1,11 +1,12 @@
 from flask import Flask, jsonify, render_template, request, send_file
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from research_engine import ResearchEngine, ROOT
 import traceback
 
 app=Flask(__name__)
 engine=ResearchEngine()
+job_lock=Lock()
 
 @app.get('/')
 def home(): return render_template('research.html')
@@ -16,10 +17,23 @@ def status(): return jsonify(engine.status)
 @app.post('/api/process')
 def process():
     data=request.get_json(silent=True) or {}
-    if engine.status.get('state')=='processing': return jsonify({'error':'A processing job is already running.'}),409
     path=data.get('path','')
+    try:
+        engine.resolve_video_path(path)
+        stride=int(data.get('stride',2))
+        confidence=float(data.get('confidence',.30))
+        if stride < 1:
+            raise ValueError('Frame stride must be at least 1.')
+        if not (0.0 < confidence <= 1.0):
+            raise ValueError('Confidence threshold must be between 0 (exclusive) and 1.')
+    except (TypeError, ValueError) as e:
+        return jsonify({'error':str(e)}),400
+    with job_lock:
+        if engine.status.get('state')=='processing':
+            return jsonify({'error':'A processing job is already running.'}),409
+        engine.status={'state':'processing','message':f'Starting {Path(path).name}','progress':0}
     def job():
-        try: engine.process(path, data.get('stride',2), data.get('confidence',.30))
+        try: engine.process(path, stride, confidence)
         except Exception as e:
             engine.status={'state':'error','message':str(e),'details':traceback.format_exc()}
     Thread(target=job,daemon=True).start()
